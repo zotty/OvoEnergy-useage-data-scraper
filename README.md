@@ -1,59 +1,117 @@
-# OVO Usage Scraper
+# OVO Energy Usage Data Scraper
 
-This small tool automates downloading your OVO daily usage tables ("before midday" and "after midday") across a date range and saves them to a single CSV.
+A Python tool that automates downloading your OVO Energy half-hourly electricity and gas usage data across a date range and saves it to a CSV file. The scraper uses browser automation to navigate your OVO account and extract usage tables.
 
-Notes:
-- You must have an OVO account. The script uses your logged-in browser storage (cookies) saved to a local file.
-- It navigates the same daily Usage page you see in the portal.
-- Selectors are resilient but may need tweaks if OVO changes the page.
+## Features
+
+- **Automated data extraction**: Downloads half-hourly usage data from your OVO Energy account
+- **Wide CSV format**: Outputs one row per day with 48 columns for each half-hour period (00:00, 00:30, 01:00, etc.)
+- **Smart append functionality**: Automatically merges new data with existing CSV files, avoiding re-scraping of existing dates
+- **Multiple fuel types**: Supports both electricity and gas usage data
+- **Authentication persistence**: Saves browser session to avoid repeated logins
+- **Rate limiting detection**: Automatically detects and handles OVO's rate limiting
+- **Debug mode**: Captures HTML and network traffic for troubleshooting
+- **Flexible date ranges**: Scrape anything from a few days to a full year of data
+
+## Output Format
+
+The script outputs a "wide" CSV format with:
+- **date**: The date (YYYY-MM-DD)
+- **00:00, 00:30, 01:00, 01:30, ..., 23:30**: 48 columns representing each half-hour period with kWh usage values
+
+Example:
+```csv
+date,00:00,00:30,01:00,01:30,...,23:00,23:30
+2025-07-02,0.15,0.11,0.13,0.13,...,0.15,0.13
+2025-07-03,0.35,0.27,0.11,0.11,...,0.17,0.16
+```
 
 ## Setup
 
-1) Create and activate a Python 3.10+ environment.
+### Prerequisites
+- Python 3.10 or higher
+- An OVO Energy account with online access
 
-2) Install dependencies:
+### Installation
 
+1. Clone this repository:
+```bash
+git clone https://github.com/zotty/OvoEnergy-useage-data-scraper.git
+cd OvoEnergy-useage-data-scraper
+```
+
+2. Create and activate a virtual environment (recommended):
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+3. Install dependencies:
 ```powershell
 pip install -r requirements.txt
 python -m playwright install chromium
 ```
 
-## First-time login (one-off)
-Save a storage_state after logging in manually:
+## Authentication
+
+### First-time setup (Interactive Login)
+Save your browser session after logging in manually:
 
 ```powershell
 python .\src\ovo_scraper.py --login --storage .\auth\storage_state.json
 ```
 
-A browser window opens. Log in to OVO, wait for your dashboard to load, then return to the console and press Enter. Your cookies/session will be saved to `auth/storage_state.json`.
+This opens a browser window where you log in to your OVO account. Once logged in and your dashboard loads, return to the terminal and press Enter. Your session will be saved for future use.
 
-Alternatively, attempt a non-interactive login using local environment variables (safer than typing secrets on the CLI):
+### Automated Login (Optional)
+For automated login using credentials (stored in environment variables for security):
 
 ```powershell
 $env:OVO_EMAIL = "your.email@example.com"
 $env:OVO_PASSWORD = "your-password"
-& ".\.venv\Scripts\python.exe" .\src\ovo_scraper.py --login-auto --storage .\auth\storage_state.json
+python .\src\ovo_scraper.py --login-auto --storage .\auth\storage_state.json
 ```
 
-Notes:
-- If MFA or extra verification is required, automated login may not succeed; use `--login` instead.
-- Do NOT commit credentials. Environment variables avoid storing secrets in your history.
+**Note**: Automated login may not work if MFA is enabled. Use interactive login (`--login`) instead.
 
-## Run the scraper
-Pick your range (for ~1 year). For example, July 1, 2024 through June 30, 2025:
+## Usage
+
+### Basic Usage
+Download electricity usage data for a date range:
 
 ```powershell
-python .\src\ovo_scraper.py --fuel electricity --start 2024-07-01 --end 2025-06-30 --out .\ovo_usage.csv --storage .\auth\storage_state.json
+python .\src\ovo_scraper.py --fuel electricity --start 2024-07-01 --end 2025-06-30 --out .\my_usage.csv --storage .\auth\storage_state.json
 ```
 
-The output CSV columns are:
-- date
-- time_period ("before midday" / "after midday")
-- slot_start (e.g., 00:00)
-- slot_end (e.g., 00:30)
-- kwh (as text from the table)
-- cost (if present)
-- unit (kwh)
+### Command Line Options
+
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--fuel` | Type of usage data (`electricity` or `gas`) | `electricity` |
+| `--start` | Start date (YYYY-MM-DD) | Required |
+| `--end` | End date (YYYY-MM-DD) | Required |
+| `--out` | Output CSV file path | `ovo_usage.csv` |
+| `--storage` | Path to browser session file | `auth/storage_state.json` |
+| `--overwrite` | Overwrite output file instead of appending | `false` (appends by default) |
+| `--debug` | Save debug files (HTML, network traffic) | `false` |
+| `--base` | Override base URL (for paym.ovoenergy.com users) | Auto-detected |
+
+### Examples
+
+**Download gas usage data:**
+```powershell
+python .\src\ovo_scraper.py --fuel gas --start 2024-01-01 --end 2024-12-31 --out .\gas_usage.csv --storage .\auth\storage_state.json
+```
+
+**Overwrite existing file instead of appending:**
+```powershell
+python .\src\ovo_scraper.py --start 2024-07-01 --end 2024-07-31 --out .\july_usage.csv --storage .\auth\storage_state.json --overwrite
+```
+
+**Enable debug mode for troubleshooting:**
+```powershell
+python .\src\ovo_scraper.py --start 2024-07-01 --end 2024-07-05 --out .\test.csv --storage .\auth\storage_state.json --debug
+```
 
 ## Interactive navigation (optional)
 If the scraper isn’t reaching the exact daily usage view, use interactive mode to open a headed browser with your session, navigate yourself, then press Enter to capture the final URL and network calls. Artifacts are saved in `.debug/`.
@@ -82,3 +140,18 @@ Artifacts written:
 
 ## Disclaimer
 This script automates your own account access. Please respect OVO's terms of service.
+
+## File Structure
+
+```
+OvoEnergy-useage-data-scraper/
+ src/
+    ovo_scraper.py          # Main scraper script
+ auth/
+    storage_state.json      # Browser session storage (created after login)
+ .debug/                     # Debug output directory (created when using --debug)
+ requirements.txt            # Python dependencies
+ README.md                   # This file
+ .gitignore                 # Git ignore file
+```
+
